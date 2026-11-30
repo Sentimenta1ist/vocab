@@ -4,8 +4,8 @@
   "description": "English vocabulary with spaced repetition",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#11151f",
-  "theme_color": "#11151f",
+  "background_color": "#0f1013",
+  "theme_color": "#0f1013",
   "icons": [
     {
       "src": "/icons/icon-192.png",

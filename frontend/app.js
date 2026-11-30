@@ -69,6 +69,7 @@ const state = {
   detailEdits: {},
   editingFields: {},   // { [field]: true } — fields switched to inline edit mode for this visit
   detailMenuOpen: false,
+  settingsOpen: false,
   // home: recently-added cards, optimistic in-flight/failed adds prepended
   recentCards: [],
   pendingAdds: [], // { localId, word, status: 'pending'|'error', error? }
@@ -149,10 +150,11 @@ async function loadStudy() {
 async function loadCards() { state.listCards = await api.list(state.listCategory); }
 
 // ── Render ─────────────────────────────────────────────────────────────────
+const SVG = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const TABS = [
-  { view: 'home',  icon: '⌂', label: 'Home' },
-  { view: 'study', icon: '▷', label: 'Study' },
-  { view: 'cards', icon: '▤', label: 'Cards' },
+  { view: 'home',  icon: SVG('<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>'), label: 'Home' },
+  { view: 'study', icon: SVG('<rect x="6" y="3.5" width="12" height="15" rx="2.5"/><path d="M9 21h6"/><path d="M10 9.5h4M10 12.5h2.5"/>'), label: 'Study' },
+  { view: 'cards', icon: SVG('<path d="M5 6h14M5 12h14M5 18h9"/>'), label: 'Cards' },
 ];
 
 function render() {
@@ -271,59 +273,71 @@ function viewHome() {
   const lrn  = loaded ? s.learning : 0;
   const lnd  = loaded ? s.learned  : 0;
   const totalCards = newC + lrn + lnd;
+  const minutes = Math.max(1, Math.round(due * 8 / 60)); // ~8 s per card
 
-  const heroBody = !loaded ? `
-      <div class="hero-count">…</div>
-      <div class="hero-label">loading</div>` :
-    due > 0 ? `
-      <div class="hero-count">${due}</div>
-      <div class="hero-label">${due === 1 ? 'card to review' : 'cards to review'}</div>` : `
-      <div class="empty-emoji">✅</div>
-      <div class="hero-label">All caught up</div>`;
-
-  const studyLabel = !loaded ? 'Study'
-    : due > 0 ? `Study · ${due} card${due === 1 ? '' : 's'}`
-    : 'Nothing due right now';
+  const legend = [[lrn, 'learning', 'learning'], [lnd, 'learned', 'learned'], [newC, 'new', 'new']]
+    .filter(([n]) => n > 0)
+    .map(([n, label, cls]) => `<span><i class="dot dot-${cls}"></i><b>${n}</b> ${label}</span>`).join('');
 
   const segbar = totalCards > 0 ? `
-    <div class="segbar">
-      <div class="segbar-seg new"      style="flex:${newC} 0 auto"></div>
-      <div class="segbar-seg learning" style="flex:${lrn} 0 auto"></div>
-      <div class="segbar-seg learned"  style="flex:${lnd} 0 auto"></div>
-    </div>
-    <div class="seglegend">
-      <span><b>${newC}</b> new</span>
-      <span><b>${lrn}</b> learning</span>
-      <span><b>${lnd}</b> learned</span>
+      <div class="segbar">
+        <div class="segbar-seg learned"  style="flex:${lnd} 0 auto"></div>
+        <div class="segbar-seg learning" style="flex:${lrn} 0 auto"></div>
+        <div class="segbar-seg new"      style="flex:${newC} 0 auto"></div>
+      </div>
+      <div class="seglegend">${legend}</div>` : '';
+
+  const heroTop = !loaded ? `
+      <div class="hero-count hero-count--muted">…</div>` :
+    due > 0 ? `
+      <div class="hero-line">
+        <div class="hero-count">${due}</div>
+        <div class="hero-label">${due === 1 ? 'word' : 'words'} to review<br><span>about ${minutes} min</span></div>
+      </div>` : `
+      <div class="hero-line">
+        <div class="hero-count hero-count--done">✓</div>
+        <div class="hero-label">All caught up<br><span>add a word or come back tomorrow</span></div>
+      </div>`;
+
+  const settings = state.settingsOpen ? `
+    <div class="sheet-backdrop" data-action="close-settings"></div>
+    <div class="sheet">
+      <button class="sheet-action danger" data-action="logout">Log out</button>
+      <button class="sheet-action cancel" data-action="close-settings">Cancel</button>
     </div>` : '';
 
   return `
   <div class="screen screen--composer">
-    <div class="topbar">
-      <h1 class="brand" style="flex:1">Vocab</h1>
-      <button class="btn-ghost" style="color:var(--text-muted);font-size:var(--fs-xs)" data-action="logout">Log out</button>
-    </div>
-
-    <div class="hero">
-      ${heroBody}
-      <button class="btn btn-primary btn-block" style="margin-top:var(--sp-5)" data-action="start-study" ${!due ? 'disabled' : ''}>
-        ${studyLabel}
+    <div class="home-head">
+      <h1 class="home-title">Vocab</h1>
+      <button class="btn btn-icon" data-action="open-settings" aria-label="Settings">
+        ${SVG('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')}
       </button>
     </div>
 
-    ${segbar}
+    <div class="hero">
+      ${heroTop}
+      ${segbar}
+      <button class="btn btn-primary btn-block hero-cta" data-action="start-study" ${!due ? 'disabled' : ''}>
+        ${due > 0 ? 'Start review' : 'Nothing to review'}
+      </button>
+    </div>
 
-    <div class="section-title">Recently added</div>
+    <div class="section-head">
+      <span class="section-title">Recently added</span>
+      <button class="link-btn" data-action="tab" data-view="cards">All cards</button>
+    </div>
     <div class="list" id="recent-list">${buildRecentListHtml()}</div>
 
     <div class="composer">
       <div style="flex:1">
-        <input id="add-input" class="input" type="text" placeholder="Add a word…" autocomplete="off"
-               autocapitalize="none" spellcheck="false" />
+        <input id="add-input" class="input" type="text" placeholder="Add a word or phrase…" autocomplete="off"
+               autocapitalize="none" spellcheck="false" enterkeyhint="done" />
         <div class="input-hint error" id="add-hint" hidden>Enter a word first</div>
       </div>
-      <button class="btn btn-primary" data-action="add-word" style="white-space:nowrap">Add</button>
+      <button class="btn btn-primary btn-add" data-action="add-word" aria-label="Add">${SVG('<path d="M12 5v14M5 12h14"/>')}</button>
     </div>
+    ${settings}
   </div>`;
 }
 
@@ -337,7 +351,10 @@ function buildRecentListHtml() {
 function renderCardRow(c) {
   return `
   <div class="row" data-action="open-card" data-id="${c.id}">
-    <div class="row-main"><div class="row-title">${esc(c.word)}</div></div>
+    <div class="row-main row-main--inline">
+      <span class="row-title">${esc(c.word)}</span>
+      <span class="row-sub">${esc(c.translation || '')}</span>
+    </div>
     <span class="dot dot-${c.category}"></span>
   </div>`;
 }
@@ -379,7 +396,12 @@ function previewIntervalDays(card, rating) {
   return Math.round(card.interval_days * card.ease_factor);
 }
 
-function intervalLabel(days) { return `${days}d`; }
+function intervalLabel(days) {
+  if (days === 1) return '1 day';
+  if (days < 30) return `${days} days`;
+  const m = Math.round(days / 30);
+  return m < 12 ? `${m} mo` : `${Math.round(days / 365 * 10) / 10} yr`;
+}
 
 // ── View: Study ────────────────────────────────────────────────────────────
 // One screen, no page scroll: header (progress, info, delete) → word → stage
@@ -433,13 +455,10 @@ function viewStudy() {
   const footerHtml = step >= 3 ? `
     <div class="rating-row">
       <button class="btn rating-btn rating-again" data-action="rate" data-rating="again">
-        <span>Again</span><span class="rating-btn-sub">${intervalLabel(previewIntervalDays(card, 'again'))}</span>
+        <span>Forgot</span><span class="rating-btn-sub">again in this session</span>
       </button>
       <button class="btn rating-btn rating-good" data-action="rate" data-rating="good">
-        <span>Good</span><span class="rating-btn-sub">${intervalLabel(previewIntervalDays(card, 'good'))}</span>
-      </button>
-      <button class="btn rating-btn rating-easy" data-action="rate" data-rating="easy">
-        <span>Easy</span><span class="rating-btn-sub">${intervalLabel(previewIntervalDays(card, 'easy'))}</span>
+        <span>Got it</span><span class="rating-btn-sub">next in ${intervalLabel(previewIntervalDays(card, 'good'))}</span>
       </button>
     </div>` : `
     <div class="reveal-row">
@@ -457,6 +476,7 @@ function viewStudy() {
     </div>
 
     <div class="study-stage ${step < 3 ? 'is-tappable' : ''}" ${step < 3 ? 'data-action="reveal"' : ''}>
+      ${card._relearn ? '<div class="relearn-tag">once more</div>' : ''}
       <div class="study-word">${esc(card.word)}</div>
       ${examplesHtml}
       ${explanationHtml}
@@ -655,6 +675,7 @@ async function handleClick(e) {
         return;
 
       case 'logout':
+        state.settingsOpen = false;
         clearToken();
         state.dueCards = [];
         replaceRoute('auth', { authMode: 'login' });
@@ -711,6 +732,8 @@ async function handleClick(e) {
         render();
         return;
 
+      case 'open-settings':  state.settingsOpen = true;  render(); return;
+      case 'close-settings': state.settingsOpen = false; render(); return;
       case 'open-menu':      state.detailMenuOpen = true;  render(); return;
       case 'close-menu':     state.detailMenuOpen = false; render(); return;
 
@@ -811,12 +834,25 @@ function dismissAdd(localId) {
   renderRecentList();
 }
 
+// Forgot: the card is graded once (back to tomorrow, ease −0.2) and goes to
+// the end of this session's queue; it leaves the session only after "Got it".
+// Repeats inside the session are not sent to the server — the first grade
+// already scheduled the card for tomorrow.
 async function doRate(rating) {
-  const card = state.dueCards[state.studyIndex];
+  const i = state.studyIndex;
+  const card = state.dueCards[i];
   const wasLearned = card.category === 'learned';
-  await api.review(card.id, rating);
-  state.dueCards.splice(state.studyIndex, 1);
-  state.sessionRated++;
+  if (!card._relearn) {
+    const updated = await api.review(card.id, rating);
+    if (updated && typeof updated === 'object') Object.assign(card, updated);
+  }
+  state.dueCards.splice(i, 1);
+  if (rating === 'again') {
+    card._relearn = true;
+    state.dueCards.push(card);
+  } else {
+    state.sessionRated++;
+  }
   state.revealStep = 0;
   if (state.studyIndex >= state.dueCards.length) state.studyIndex = 0;
   render();

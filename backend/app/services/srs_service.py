@@ -1,8 +1,11 @@
 """
 Simplified SM-2 spaced repetition algorithm.
 
+The app shows two buttons: Forgot (again) and Got it (good). "easy" is still
+accepted by the API for old clients.
+
 Rating → SM-2 quality mapping:
-  again → q=0  (failed recall — reset interval, no ease_factor change)
+  again → q=0  (failed recall — reset interval, ease_factor −0.2, floor 1.3)
   good  → q=4  (correct recall — neutral ease_factor, growing intervals)
   easy  → q=5  (trivial recall — ease_factor increases by 0.1)
 
@@ -33,6 +36,7 @@ from app.models import Card
 
 LEARNED_THRESHOLD_DAYS = 21
 MIN_EASE_FACTOR = 1.3
+AGAIN_EASE_PENALTY = 0.2
 
 RATING_QUALITY: dict[str, int] = {"again": 0, "good": 4, "easy": 5}
 
@@ -45,7 +49,8 @@ def compute_next_review(card: Card, rating: str, tz: str) -> dict:
     if rating == "again":
         new_interval = 1
         new_repetitions = 0
-        new_ease_factor = card.ease_factor  # no penalty on failure
+        # a forgotten word grows slower from now on (classic SM-2 penalty)
+        new_ease_factor = max(MIN_EASE_FACTOR, card.ease_factor - AGAIN_EASE_PENALTY)
         new_category = "learning"
     else:
         # SM-2 interval

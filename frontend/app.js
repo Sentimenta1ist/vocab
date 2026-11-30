@@ -138,6 +138,7 @@ async function loadHome() {
 }
 async function loadStudy() {
   if (state.dueCards.length === 0) {
+    flushPendingDelete();
     state.dueCards = await api.due();
     state.studyIndex = 0;
     state.revealStep = 0;
@@ -381,6 +382,12 @@ function previewIntervalDays(card, rating) {
 function intervalLabel(days) { return `${days}d`; }
 
 // ── View: Study ────────────────────────────────────────────────────────────
+// One screen, no page scroll: header (progress, info, delete) → word → stage
+// (tap anywhere in it to reveal the next step; scrolls inside if a card is
+// long) → footer pinned above the tab bar ("Show all", then the ratings).
+const ICON_INFO  = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>';
+const ICON_TRASH = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+
 function viewStudy() {
   const cards = state.dueCards;
   const total = state.sessionTotal;
@@ -416,14 +423,14 @@ function viewStudy() {
     </div>` : '';
 
   const translationHtml = step >= 3 ? `
-    <div class="study-section">
+    <div class="study-section study-translation">
       <div class="study-section-label">Translation</div>
       <p>${highlight(card.translation, card.word)}</p>
     </div>` : '';
 
-  const tapHint = step < 3 ? `<div class="tap-hint" data-action="reveal">tap to reveal ↓</div>` : '';
+  const hint = step === 0 ? 'Tap to see it in context' : step === 1 ? 'Tap for the meaning' : 'Tap for the translation';
 
-  const ratingHtml = step >= 3 ? `
+  const footerHtml = step >= 3 ? `
     <div class="rating-row">
       <button class="btn rating-btn rating-again" data-action="rate" data-rating="again">
         <span>Again</span><span class="rating-btn-sub">${intervalLabel(previewIntervalDays(card, 'again'))}</span>
@@ -434,21 +441,30 @@ function viewStudy() {
       <button class="btn rating-btn rating-easy" data-action="rate" data-rating="easy">
         <span>Easy</span><span class="rating-btn-sub">${intervalLabel(previewIntervalDays(card, 'easy'))}</span>
       </button>
-    </div>` : '';
+    </div>` : `
+    <div class="reveal-row">
+      <span class="reveal-hint">${hint}</span>
+      <button class="btn btn-secondary btn-sm reveal-all" data-action="reveal-all">Show all</button>
+    </div>`;
 
   return `
-  <div class="screen screen--tabbed">
-    <div class="study-progress">
+  <div class="study-screen">
+    <div class="study-head">
       <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
       <span class="progress-text">${done}/${total}</span>
+      <button class="btn btn-icon" data-action="view-studied-card" aria-label="Card details">${ICON_INFO}</button>
+      <button class="btn btn-icon btn-icon-danger" data-action="study-delete" aria-label="Delete card">${ICON_TRASH}</button>
     </div>
 
-    <div class="study-word" data-action="view-studied-card">${esc(card.word)}</div>
-    ${examplesHtml}
-    ${explanationHtml}
-    ${translationHtml}
-    ${tapHint}
-    ${ratingHtml}
+    <div class="study-stage ${step < 3 ? 'is-tappable' : ''}" ${step < 3 ? 'data-action="reveal"' : ''}>
+      <div class="study-word">${esc(card.word)}</div>
+      ${examplesHtml}
+      ${explanationHtml}
+      ${translationHtml}
+      ${step === 0 ? '<div class="stage-empty">?</div>' : ''}
+    </div>
+
+    <div class="study-footer">${footerHtml}</div>
   </div>`;
 }
 
@@ -653,9 +669,15 @@ async function handleClick(e) {
       case 'dismiss-add':    dismissAdd(Number(el.dataset.localId)); return;
 
       case 'reveal':
-        state.revealStep++;
+        if (state.revealStep < 3) { state.revealStep++; render(); }
+        return;
+
+      case 'reveal-all':
+        state.revealStep = 3;
         render();
         return;
+
+      case 'study-delete':   studyDelete(); return;
 
       case 'rate':           await doRate(el.dataset.rating); break;
 
@@ -801,6 +823,49 @@ async function doRate(rating) {
   if (rating === 'again' && wasLearned) showToast('back to learning', 'info');
 }
 
+// Delete from Study: the card leaves the session at once, the real DELETE is
+// sent when the Undo toast expires (or earlier if the page is hidden, another
+// card is deleted, or the due list is refetched).
+let pendingDelete = null; // { card, index, timer }
+
+function flushPendingDelete() {
+  if (!pendingDelete) return;
+  const { card, timer } = pendingDelete;
+  clearTimeout(timer);
+  pendingDelete = null;
+  api.del(card.id).catch(err => showToast(err.message, 'error'));
+}
+
+function studyDelete() {
+  flushPendingDelete();
+  const index = state.studyIndex;
+  const [card] = state.dueCards.splice(index, 1);
+  if (!card) return;
+  state.sessionTotal = Math.max(0, state.sessionTotal - 1);
+  state.revealStep = 0;
+  if (state.studyIndex >= state.dueCards.length) state.studyIndex = 0;
+  pendingDelete = { card, index, timer: setTimeout(flushPendingDelete, 5000) };
+  render();
+  showToast(`Deleted "${card.word}"`, 'success', {
+    actionLabel: 'Undo',
+    duration: 5000,
+    onAction: () => {
+      if (!pendingDelete || pendingDelete.card !== card) return;
+      clearTimeout(pendingDelete.timer);
+      pendingDelete = null;
+      state.dueCards.splice(Math.min(index, state.dueCards.length), 0, card);
+      state.studyIndex = Math.min(index, state.dueCards.length - 1);
+      state.sessionTotal++;
+      state.revealStep = 0;
+      if (state.view === 'study') render();
+    },
+  });
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushPendingDelete();
+});
+
 function hasUnsavedEdits() {
   return state.view === 'detail' && Object.keys(state.detailEdits).length > 0;
 }
@@ -892,7 +957,9 @@ function showToast(msg, type = 'info', opts = {}) {
   const hasSaveBar = !!document.querySelector('.save-bar');
 
   const stack = document.createElement('div');
-  stack.className = `toast-stack ${hasTabbar ? '' : 'toast-stack--flush'} ${hasSaveBar ? 'toast-stack--above-savebar' : ''}`;
+  // Study keeps its buttons right above the tab bar, so its toasts go on top
+  const onStudy    = state.view === 'study';
+  stack.className = `toast-stack ${hasTabbar ? '' : 'toast-stack--flush'} ${hasSaveBar ? 'toast-stack--above-savebar' : ''} ${onStudy ? 'toast-stack--top' : ''}`;
 
   const t = document.createElement('div');
   t.className = `toast toast-${type}`;

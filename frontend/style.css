@@ -58,7 +58,7 @@
   --fs-2xl: 40px;
 
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Fraunces", "Iowan Old Style", Georgia, serif;
+  --font-display: var(--font);
 
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -391,10 +391,9 @@ textarea.input { resize: vertical; min-height: 68px; font-family: inherit; }
 }
 .home-title {
   font-family: var(--font-display);
-  font-size: 30px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  font-variation-settings: "opsz" 72;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .hero {
@@ -408,13 +407,12 @@ textarea.input { resize: vertical; min-height: 68px; font-family: inherit; }
 .hero-line { display: flex; align-items: center; gap: var(--sp-4); margin-bottom: var(--sp-4); }
 .hero-count {
   font-family: var(--font-display);
-  font-size: 64px;
-  font-weight: 500;
-  line-height: 0.95;
-  letter-spacing: -0.03em;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
   color: var(--text);
-  font-variant-numeric: lining-nums;
-  font-variation-settings: "opsz" 144;
+  font-variant-numeric: tabular-nums;
 }
 .hero-count--muted { color: var(--text-faint); margin-bottom: var(--sp-4); }
 .hero-count--done { color: var(--learned); font-size: 48px; }
@@ -535,11 +533,10 @@ textarea.input { resize: vertical; min-height: 68px; font-family: inherit; }
   flex: none;
   text-align: center;
   font-family: var(--font-display);
-  font-size: 38px;
-  font-weight: 500;
-  letter-spacing: -0.015em;
-  line-height: 1.1;
-  font-variation-settings: "opsz" 144;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
   padding: var(--sp-3) var(--sp-2) var(--sp-3);
   overflow-wrap: anywhere;
 }
@@ -636,8 +633,8 @@ textarea.input { resize: vertical; min-height: 68px; font-family: inherit; }
 /* ── Card detail ──────────────────────────────────────────────── */
 .detail-word {
   font-family: var(--font-display);
-  font-size: 34px;
-  font-weight: 500;
+  font-size: 30px;
+  font-weight: 700;
   letter-spacing: -0.02em;
   margin-bottom: var(--sp-1);
 }
